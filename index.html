@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Mathematical I ❤️ You</title>
+
+  <style>
+    :root {
+      --bg: #000000;
+      --pink: #ff8ac8;
+      --soft-pink: #ffd1e8;
+      --glow: #ff4faf;
+      --panel-border: rgba(255,255,255,0.14);
+      --text-dim: #9a9a9a;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      overflow: hidden;
+      font-family: "Courier New", monospace;
+      color: white;
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    #container {
+      width: min(96vw, 1200px);
+      height: 100svh;
+      padding:
+        max(12px, env(safe-area-inset-top))
+        14px
+        max(12px, env(safe-area-inset-bottom))
+        14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    #title {
+      flex: 0 0 auto;
+      text-align: center;
+      color: var(--pink);
+      text-shadow:
+        0 0 10px var(--glow),
+        0 0 22px rgba(255, 79, 175, 0.42);
+      font-size: clamp(2rem, 6vw, 4.2rem);
+      line-height: 1.08;
+      letter-spacing: 1px;
+      min-height: 2.15em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 0;
+    }
+
+    #canvas {
+      width: 100%;
+      flex: 1 1 auto;
+      min-height: 0;
+      border: 1px solid var(--panel-border);
+      background:
+        radial-gradient(circle at center, rgba(26, 0, 26, 0.5) 0%, rgba(0,0,0,1) 70%);
+      display: block;
+    }
+
+    #meta {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-height: 92px;
+      justify-content: flex-start;
+    }
+
+    #equation {
+      color: var(--soft-pink);
+      text-align: center;
+      line-height: 1.35;
+      font-size: clamp(0.95rem, 2.45vw, 1.28rem);
+      min-height: 2.8em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 6px;
+      word-break: break-word;
+    }
+
+    #status {
+      color: rgba(255,255,255,0.68);
+      text-align: center;
+      font-size: clamp(0.88rem, 2.2vw, 1.05rem);
+      min-height: 1.3em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: pulse 1.3s infinite;
+    }
+
+    #instruction {
+      color: var(--text-dim);
+      text-align: center;
+      font-size: clamp(0.88rem, 2.2vw, 1.02rem);
+      min-height: 1.3em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    @keyframes pulse {
+      0% { opacity: 0.35; }
+      50% { opacity: 1; }
+      100% { opacity: 0.35; }
+    }
+
+    @media (max-width: 768px) {
+      #container {
+        gap: 8px;
+      }
+
+      #title {
+        min-height: 2.45em;
+        font-size: clamp(1.85rem, 7vw, 3.2rem);
+      }
+
+      #canvas {
+        flex: 0 0 52vh;
+        max-height: 52vh;
+      }
+
+      #meta {
+        min-height: 104px;
+      }
+
+      #equation {
+        min-height: 3.2em;
+        font-size: clamp(0.92rem, 4.3vw, 1.08rem);
+        padding: 0 4px;
+      }
+
+      #status,
+      #instruction {
+        font-size: clamp(0.84rem, 3.8vw, 0.98rem);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="container">
+    <div id="title"></div>
+    <canvas id="canvas"></canvas>
+
+    <div id="meta">
+      <div id="equation"></div>
+      <div id="status"></div>
+      <div id="instruction"></div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const titleEl = document.getElementById("title");
+    const equationEl = document.getElementById("equation");
+    const statusEl = document.getElementById("status");
+    const instructionEl = document.getElementById("instruction");
+
+    let current = 0;
+    let frame = 0;
+    let drawing = true;
+    let animationId = null;
+    let activePoints = [];
+
+    function resize() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = canvas.clientWidth * dpr;
+      canvas.height = canvas.clientHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+
+    function isMobile() {
+      return window.innerWidth <= 768;
+    }
+
+    function drawGrid() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,255,255,0.05)";
+      ctx.lineWidth = 1;
+
+      for (let x = 0; x < w; x += 28) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+
+      for (let y = 0; y < h; y += 28) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = "rgba(255,255,255,0.20)";
+      ctx.beginPath();
+      ctx.moveTo(w / 2, 0);
+      ctx.lineTo(w / 2, h);
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function clearCanvas() {
+      ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+      drawGrid();
+    }
+
+    function rotate3D(p, ax, ay, az) {
+      let { x, y, z } = p;
+
+      let cy = Math.cos(ay), sy = Math.sin(ay);
+      [x, z] = [x * cy - z * sy, x * sy + z * cy];
+
+      let cx = Math.cos(ax), sx = Math.sin(ax);
+      [y, z] = [y * cx - z * sx, y * sx + z * cx];
+
+      let cz = Math.cos(az), sz = Math.sin(az);
+      [x, y] = [x * cz - y * sz, x * sz + y * cz];
+
+      return { x, y, z };
+    }
+
+    function project(p, zoom = 50, distance = 18) {
+      const factor = zoom / (distance - p.z);
+      return {
+        x: p.x * factor,
+        y: p.y * factor,
+        factor
+      };
+    }
+
+    function getHeartScale(mult = 1) {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+
+      // Fits hearts well on both desktop and mobile
+      const scale = Math.min(
+        (w * 0.92) / 32,
+        (h * 0.78) / 29
+      );
+
+      return scale * mult;
+    }
+
+    function makeClassicHeartPoints(mult = 1, step = 0.006) {
+      const s = getHeartScale(mult);
+      const pts = [];
+
+      for (let t = 0; t <= Math.PI * 2 + step; t += step) {
+        pts.push({
+          x: 16 * Math.pow(Math.sin(t), 3) * s,
+          y: (
+            13 * Math.cos(t) -
+            5 * Math.cos(2 * t) -
+            2 * Math.cos(3 * t) -
+            Math.cos(4 * t)
+          ) * s
+        });
+      }
+
+      return pts;
+    }
+
+    function drawPolyline(points, color, progress, opts = {}) {
+      const count = Math.floor(points.length * progress);
+      if (count < 2) return;
+
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+
+      ctx.save();
+      ctx.translate(
+        w / 2 + (opts.offsetX || 0),
+        h / 2 + (opts.offsetY || 0)
+      );
+      ctx.scale(opts.scaleX || 1, opts.scaleY || -1);
+
+      if (opts.fillDuringDraw && opts.fillColor) {
+        ctx.beginPath();
+
+        if (opts.fillToOrigin) {
+          ctx.moveTo(0, 0);
+          for (let i = 0; i < count; i++) {
+            ctx.lineTo(points[i].x, points[i].y);
+          }
+          ctx.lineTo(0, 0);
+        } else {
+          ctx.moveTo(points[0].x, points[0].y);
+          for (let i = 1; i < count; i++) {
+            ctx.lineTo(points[i].x, points[i].y);
+          }
+          ctx.closePath();
+        }
+
+        ctx.fillStyle = opts.fillColor;
+        ctx.globalAlpha = opts.fillAlpha || 0.3;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+
+      if (progress >= 1 && opts.fillAfter) {
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) {
+          ctx.lineTo(points[i].x, points[i].y);
+        }
+        ctx.closePath();
+
+        ctx.fillStyle = opts.fillAfter;
+        ctx.globalAlpha = opts.fillAfterAlpha || 0.6;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < count; i++) {
+        ctx.lineTo(points[i].x, points[i].y);
+      }
+
+      ctx.shadowColor = color;
+      ctx.shadowBlur = opts.shadowBlur || 14;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = opts.lineWidth || 2.6;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    const scenes = [
+      {
+        title: "Mathematical I ❤️ You",
+        equation: "y = x^(2/3) + 0.8 + cos(kx) · √(3 − x²)",
+        color: "#ff5ebc",
+        points() {
+          const pts = [];
+          const k = 8;
+
+          for (let x = -1.7; x <= 1.7; x += 0.01) {
+            const y =
+              Math.pow(Math.abs(x), 2 / 3) +
+              0.8 +
+              Math.cos(k * x) * Math.sqrt(Math.max(0, 3 - x * x));
+
+            pts.push({
+              x: x * (isMobile() ? 88 : 95),
+              y: y * (isMobile() ? 55 : 65) - (isMobile() ? 95 : 120)
+            });
+          }
+
+          return pts;
+        }
+      },
+
+      {
+        title: "Flowers For You 🌸",
+        equation: "x = 30cos(4t)cos(t),  y = 30cos(4t)sin(t)",
+        color: "#ff4faf",
+        fillDuringDraw: true,
+        fillToOrigin: true,
+        fillColor: "rgba(255, 255, 255, 0.72)",
+        fillAlpha: 0.72,
+        lineWidth: 3.1,
+        shadowBlur: 16,
+        points() {
+          const pts = [];
+          const scale = isMobile() ? 4.2 : 5.0;
+
+          for (let t = 0; t <= Math.PI * 2 + 0.006; t += 0.006) {
+            pts.push({
+              x: 30 * Math.cos(4 * t) * Math.cos(t) * scale,
+              y: 30 * Math.cos(4 * t) * Math.sin(t) * scale
+            });
+          }
+
+          return pts;
+        }
+      },
+
+      {
+        title: "A Mathematical Donut 🍩",
+        equation: "(√(x² + y²) − R)² + z² = r²",
+        rotateAfterComplete: true,
+        customDraw(progress) {
+          clearCanvas();
+
+          const w = canvas.clientWidth;
+          const h = canvas.clientHeight;
+
+          ctx.save();
+          ctx.translate(w / 2, h / 2);
+          ctx.scale(1, -1);
+
+          const R = 4.5;
+          const r = 1.55;
+          const wraps = 28;
+          const total = 3900;
+          const count = Math.floor(total * progress);
+          const rot = frame * 0.012;
+
+          ctx.beginPath();
+
+          for (let i = 0; i < count; i++) {
+            const t = (i / total) * Math.PI * 2 * wraps;
+            const u = t;
+            const v = 2.15 * t;
+
+            let p = {
+              x: (R + r * Math.cos(v)) * Math.cos(u),
+              y: (R + r * Math.cos(v)) * Math.sin(u),
+              z: r * Math.sin(v)
+            };
+
+            p = rotate3D(p, 0.95, rot, 0.05);
+            const q = project(p, isMobile() ? 160 : 185, 18);
+
+            if (i === 0) ctx.moveTo(q.x, q.y);
+            else ctx.lineTo(q.x, q.y);
+          }
+
+          ctx.shadowColor = "#ff4faf";
+          ctx.shadowBlur = 20;
+          ctx.strokeStyle = "#ff5ebc";
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+
+          ctx.restore();
+        }
+      },
+
+      {
+        title: "Ice Cream Cone 🍦",
+        equation:
+          "Cone: x = rcosθ, y = rsinθ, z = 4r.  Hemisphere: x = 2cosθsinφ, y = 2sinθsinφ, z = 8 + 2cosφ",
+        rotateAfterComplete: true,
+        customDraw(progress) {
+          clearCanvas();
+
+          const w = canvas.clientWidth;
+          const h = canvas.clientHeight;
+          const rot = frame * 0.008;
+          const lines = [];
+
+          for (let r = 0.14; r <= 2; r += 0.12) {
+            const ring = [];
+            for (let th = 0; th <= Math.PI * 2 + 0.05; th += 0.08) {
+              ring.push({
+                x: r * Math.cos(th),
+                y: r * Math.sin(th),
+                z: 4 * r
+              });
+            }
+            lines.push({ kind: "cone", pts: ring });
+          }
+
+          for (let th = 0; th < Math.PI * 2; th += Math.PI / 16) {
+            const line = [];
+            for (let r = 0; r <= 2; r += 0.05) {
+              line.push({
+                x: r * Math.cos(th),
+                y: r * Math.sin(th),
+                z: 4 * r
+              });
+            }
+            lines.push({ kind: "cone", pts: line });
+          }
+
+          for (let phi = 0.06; phi <= Math.PI / 2; phi += 0.09) {
+            const ring = [];
+            for (let th = 0; th <= Math.PI * 2 + 0.05; th += 0.08) {
+              ring.push({
+                x: 2 * Math.cos(th) * Math.sin(phi),
+                y: 2 * Math.sin(th) * Math.sin(phi),
+                z: 8 + 2 * Math.cos(phi)
+              });
+            }
+            lines.push({ kind: "scoop", pts: ring });
+          }
+
+          for (let th = 0; th < Math.PI * 2; th += Math.PI / 16) {
+            const line = [];
+            for (let phi = 0; phi <= Math.PI / 2; phi += 0.05) {
+              line.push({
+                x: 2 * Math.cos(th) * Math.sin(phi),
+                y: 2 * Math.sin(th) * Math.sin(phi),
+                z: 8 + 2 * Math.cos(phi)
+              });
+            }
+            lines.push({ kind: "scoop", pts: line });
+          }
+
+          const maxLines = Math.floor(lines.length * progress);
+          const objectScale = isMobile() ? 3.6 : 4.0;
+
+          ctx.save();
+          ctx.translate(w / 2, h / 2 + (isMobile() ? 0 : 25));
+          ctx.scale(1, -1);
+
+          for (let i = 0; i < maxLines; i++) {
+            const item = lines[i];
+            const pts = item.pts;
+
+            ctx.beginPath();
+
+            for (let j = 0; j < pts.length; j++) {
+              let p = { ...pts[j] };
+              p.z -= 5.2;
+              p = rotate3D(p, 1.05, rot, -0.34);
+              const q = project(p, 145, 22);
+
+              const sx = q.x * objectScale;
+              const sy = q.y * objectScale;
+
+              if (j === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            }
+
+            if (item.kind === "cone") {
+              ctx.shadowColor = "#7ee7ff";
+              ctx.strokeStyle = "#7ee7ff";
+            } else {
+              ctx.shadowColor = "#ffe77a";
+              ctx.strokeStyle = "#ffe77a";
+            }
+
+            ctx.shadowBlur = 10;
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+      },
+
+      {
+        title: "I ❤️ You",
+        equation: "x = 16sin³(t),  y = 13cos(t) − 5cos(2t) − 2cos(3t) − cos(4t)",
+        color: "#ff3030",
+        lineWidth: 3.0,
+        points() {
+          return makeClassicHeartPoints(isMobile() ? 0.95 : 1.0, 0.006);
+        }
+      },
+
+      {
+        title: "You're My Star ⭐",
+        equation: "ycos(4πn/5) − xsin(4πn/5) = sin(π/10),  n ∈ {1,2,3,4,5}",
+        color: "#ffd700",
+        lineWidth: 3.0,
+        shadowBlur: 16,
+        fillDuringDraw: true,
+        fillColor: "rgba(255, 215, 0, 0.42)",
+        fillAlpha: 0.42,
+        points() {
+          const pts = [];
+          const radius = isMobile() ? Math.min(canvas.clientWidth * 0.34, canvas.clientHeight * 0.28) : 165;
+
+          // Upright star: one point at the top
+          for (let i = 0; i <= 5; i++) {
+            const a = Math.PI / 2 + (4 * Math.PI * i) / 5;
+            pts.push({
+              x: radius * Math.cos(a),
+              y: radius * Math.sin(a)
+            });
+          }
+
+          return pts;
+        }
+      },
+
+      {
+        title: "Pink Heart For You 💗",
+        equation: "(x² + y² − 1)³ − x²y³ = 0",
+        color: "#ff1493",
+        lineWidth: 3.0,
+        fillAfter: "pink",
+        fillAfterAlpha: 0.62,
+        points() {
+          return makeClassicHeartPoints(isMobile() ? 0.95 : 1.0, 0.006);
+        }
+      },
+
+      {
+        title: "Final Heart ❤️",
+        equation: "x = 15sin³(k),  y = 12cos(k) − 5cos(2k) − 2cos(4k)",
+        customDraw(progress) {
+          clearCanvas();
+
+          const w = canvas.clientWidth;
+          const h = canvas.clientHeight;
+          const total = isMobile() ? 560 : 650;
+          const count = Math.floor(total * progress);
+          const jump = isMobile() ? 0.86 : 0.71;
+          const scale = getHeartScale(isMobile() ? 0.88 : 0.96);
+
+          ctx.save();
+          ctx.translate(w / 2, h / 2);
+          ctx.scale(1, -1);
+
+          ctx.beginPath();
+          let started = false;
+
+          for (let i = 0; i < count; i++) {
+            const k = i * jump;
+            const x = 15 * Math.pow(Math.sin(k), 3) * scale;
+            const y = (
+              12 * Math.cos(k) -
+              5 * Math.cos(2 * k) -
+              2 * Math.cos(4 * k)
+            ) * scale;
+
+            if (!started) {
+              ctx.moveTo(x, y);
+              started = true;
+            } else {
+              ctx.lineTo(x, y);
+            }
+          }
+
+          ctx.shadowColor = "rgba(255, 30, 30, 0.95)";
+          ctx.shadowBlur = 9;
+          ctx.strokeStyle = "rgba(255, 45, 45, 0.95)";
+          ctx.lineWidth = 1.05;
+          ctx.stroke();
+
+          for (let i = 0; i < count; i++) {
+            const k = i * jump;
+            const x = 15 * Math.pow(Math.sin(k), 3) * scale;
+            const y = (
+              12 * Math.cos(k) -
+              5 * Math.cos(2 * k) -
+              2 * Math.cos(4 * k)
+            ) * scale;
+
+            ctx.beginPath();
+            ctx.fillStyle = "rgba(255, 80, 80, 0.95)";
+            ctx.shadowColor = "red";
+            ctx.shadowBlur = 7;
+            ctx.arc(x, y, 1.45, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          if (progress > 0.48) {
+            const secondProgress = Math.min(1, (progress - 0.48) / 0.52);
+            const secondCount = Math.floor(total * secondProgress);
+
+            ctx.beginPath();
+            let secondStarted = false;
+
+            for (let i = 0; i < secondCount; i++) {
+              const k = i * (isMobile() ? 0.98 : 0.83) + 1.7;
+
+              const x = 15 * Math.pow(Math.sin(k), 3) * scale;
+              const y = (
+                12 * Math.cos(k) -
+                5 * Math.cos(2 * k) -
+                2 * Math.cos(4 * k)
+              ) * scale;
+
+              if (!secondStarted) {
+                ctx.moveTo(x, y);
+                secondStarted = true;
+              } else {
+                ctx.lineTo(x, y);
+              }
+            }
+
+            ctx.shadowColor = "rgba(255, 120, 120, 0.95)";
+            ctx.shadowBlur = 7;
+            ctx.strokeStyle = "rgba(255, 130, 130, 0.70)";
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+          }
+
+          if (progress > 0.72) {
+            const thirdProgress = Math.min(1, (progress - 0.72) / 0.28);
+            const thirdCount = Math.floor(total * thirdProgress);
+
+            ctx.beginPath();
+            let thirdStarted = false;
+
+            for (let i = 0; i < thirdCount; i++) {
+              const k = i * (isMobile() ? 1.09 : 0.96) + 3.2;
+
+              const x = 15 * Math.pow(Math.sin(k), 3) * scale;
+              const y = (
+                12 * Math.cos(k) -
+                5 * Math.cos(2 * k) -
+                2 * Math.cos(4 * k)
+              ) * scale;
+
+              if (!thirdStarted) {
+                ctx.moveTo(x, y);
+                thirdStarted = true;
+              } else {
+                ctx.lineTo(x, y);
+              }
+            }
+
+            ctx.shadowColor = "rgba(255, 160, 160, 0.95)";
+            ctx.shadowBlur = 6;
+            ctx.strokeStyle = "rgba(255, 170, 170, 0.58)";
+            ctx.lineWidth = 0.8;
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+      }
+    ];
+
+    function startScene(index) {
+      cancelAnimationFrame(animationId);
+      frame = 0;
+      drawing = true;
+
+      const scene = scenes[index];
+
+      titleEl.textContent = scene.title;
+      equationEl.textContent = scene.equation;
+      statusEl.textContent = "Drawing... ❤️";
+      instructionEl.textContent = "";
+
+      if (!scene.customDraw) {
+        activePoints = scene.points();
+      }
+
+      animate();
+    }
+
+    function animate() {
+      const scene = scenes[current];
+      frame++;
+
+      let speed = 260;
+      if (current === 3) speed = 300; // ice cream
+      if (current === 7) speed = 460; // final disjoint heart
+
+      const progress = Math.min(1, frame / speed);
+
+      if (scene.customDraw) {
+        scene.customDraw(progress);
+      } else {
+        clearCanvas();
+
+        drawPolyline(activePoints, scene.color, progress, {
+          fillDuringDraw: scene.fillDuringDraw,
+          fillToOrigin: scene.fillToOrigin,
+          fillColor: scene.fillColor,
+          fillAlpha: scene.fillAlpha,
+          fillAfter: scene.fillAfter,
+          fillAfterAlpha: scene.fillAfterAlpha,
+          lineWidth: scene.lineWidth || 2.7,
+          shadowBlur: scene.shadowBlur || 14
+        });
+      }
+
+      if (progress < 1) {
+        animationId = requestAnimationFrame(animate);
+      } else {
+        drawing = false;
+        statusEl.textContent = "";
+        instructionEl.textContent =
+          current === scenes.length - 1
+            ? "I ❤️ you"
+            : (isMobile() ? "Tap anywhere for the next surprise ❤️" : "Click anywhere for the next surprise ❤️");
+
+        if (scene.rotateAfterComplete) {
+          animationId = requestAnimationFrame(function rotateLoop() {
+            if (drawing || scenes[current] !== scene) return;
+            frame++;
+            scene.customDraw(1);
+            animationId = requestAnimationFrame(rotateLoop);
+          });
+        }
+      }
+    }
+
+    document.body.addEventListener("click", () => {
+      if (drawing) return;
+
+      current++;
+      if (current >= scenes.length) current = 0;
+      startScene(current);
+    });
+
+    startScene(current);
+  </script>
+</body>
+</html>
